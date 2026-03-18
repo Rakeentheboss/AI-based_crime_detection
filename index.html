@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Crime Detection — Live Monitor</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #030b15;
+      --panel:     #070f1e;
+      --border:    #0d2a4a;
+      --accent:    #00d4ff;
+      --accent2:   #0074b7;
+      --danger:    #ff3c3c;
+      --safe:      #00ff88;
+      --warn:      #ffb700;
+      --text:      #c8e6ff;
+      --dim:       #4a6b8a;
+      --glow:      0 0 18px #00d4ff55;
+      --glow-red:  0 0 22px #ff3c3c88;
+      --glow-safe: 0 0 22px #00ff8866;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* animated scanline overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,212,255,0.015) 2px,
+        rgba(0,212,255,0.015) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 36px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 30px #00d4ff18;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-icon {
+      width: 40px; height: 40px;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: var(--glow);
+      animation: pulse-border 2.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 8px #00d4ff55; }
+      50%       { box-shadow: 0 0 24px #00d4ffaa; }
+    }
+
+    .logo h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.1rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-shadow: var(--glow);
+    }
+
+    .logo span {
+      font-size: 0.65rem;
+      color: var(--dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .live-badge {
+      display: flex; align-items: center; gap: 7px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      color: var(--safe);
+      padding: 6px 14px;
+      border: 1px solid var(--safe);
+      border-radius: 4px;
+      box-shadow: var(--glow-safe);
+    }
+
+    .live-dot {
+      width: 8px; height: 8px;
+      background: var(--safe);
+      border-radius: 50%;
+      animation: blink 1s step-start infinite;
+    }
+
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .clock {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.8rem;
+      color: var(--dim);
+      letter-spacing: 1px;
+    }
+
+    /* main layout */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+      padding: 24px 36px;
+      min-height: calc(100vh - 80px);
+    }
+
+    /* camera panel */
+    .camera-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--dim);
+      text-transform: uppercase;
+    }
+
+    .video-wrapper {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+      box-shadow: 0 0 40px #00000080, inset 0 0 20px #00000060;
+    }
+
+    /* corner brackets */
+    .video-wrapper::before,
+    .video-wrapper::after {
+      content: '';
+      position: absolute;
+      width: 28px; height: 28px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .video-wrapper::before {
+      top: 10px; left: 10px;
+      border-top: 2px solid var(--accent);
+      border-left: 2px solid var(--accent);
+      box-shadow: -2px -2px 10px #00d4ff44;
+    }
+    .video-wrapper::after {
+      bottom: 10px; right: 10px;
+      border-bottom: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+      box-shadow: 2px 2px 10px #00d4ff44;
+    }
+
+    .corner-br, .corner-tl-extra {
+      position: absolute;
+      width: 28px; height: 28px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .corner-br {
+      top: 10px; right: 10px;
+      border-top: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+    }
+    .corner-tl-extra {
+      bottom: 10px; left: 10px;
+      border-bottom: 2px solid var(--accent);
+      border-left: 2px solid var(--accent);
+    }
+
+    #webcam {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-height: 360px;
+      object-fit: cover;
+      border-radius: 12px;
+    }
+
+    /* scanning overlay line */
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.6;
+      animation: scan 3s linear infinite;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    @keyframes scan {
+      0%   { top: 0%; }
+      100% { top: 100%; }
+    }
+
+    /* alert flash on danger */
+    .video-wrapper.alert-danger {
+      border-color: var(--danger);
+      box-shadow: var(--glow-red), 0 0 60px #ff3c3c33;
+      animation: danger-flash 0.4s ease-in-out 3;
+    }
+
+    @keyframes danger-flash {
+      0%, 100% { box-shadow: var(--glow-red); }
+      50%       { box-shadow: 0 0 60px #ff3c3ccc; }
+    }
+
+    .video-wrapper.alert-safe {
+      border-color: var(--safe);
+      box-shadow: var(--glow-safe);
+    }
+
+    /* status bar below video */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .status-badge {
+      display: flex; align-items: center; gap: 8px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      transition: color 0.3s;
+    }
+
+    .status-badge .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--dim);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .status-badge.safe   .dot { background: var(--safe);   box-shadow: 0 0 8px var(--safe); }
+    .status-badge.danger .dot { background: var(--danger); box-shadow: 0 0 8px var(--danger); animation: blink 0.5s step-start infinite; }
+    .status-badge.warn   .dot { background: var(--warn);   box-shadow: 0 0 8px var(--warn); }
+
+    .status-badge.safe   { color: var(--safe); }
+    .status-badge.danger { color: var(--danger); }
+    .status-badge.warn   { color: var(--warn); }
+
+    .fps-info {
+      font-size: 0.72rem;
+      color: var(--dim);
+      letter-spacing: 1px;
+    }
+
+    /* toggle button */
+    .btn-toggle {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      padding: 8px 20px;
+      border-radius: 6px;
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .btn-toggle:hover { background: #00d4ff18; box-shadow: var(--glow); }
+    .btn-toggle.active { background: #00d4ff22; }
+
+    canvas { display: none; }
+
+    /* right sidebar */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.5;
+    }
+
+    .card-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.62rem;
+      letter-spacing: 3px;
+      color: var(--dim);
+      margin-bottom: 14px;
+      text-transform: uppercase;
+    }
+
+    /* confidence meter */
+    .confidence-label {
+      display: flex; justify-content: space-between;
+      font-size: 0.8rem; color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .confidence-bar {
+      height: 8px;
+      background: #0d2a4a;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .confidence-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      transition: width 0.5s ease, background 0.5s;
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    /* history log */
+    .log-list {
+      list-style: none;
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .log-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 0.78rem;
+      line-height: 1.4;
+      padding: 6px 10px;
+      border-radius: 5px;
+      background: #0a1929;
+      border-left: 3px solid var(--dim);
+      color: var(--dim);
+      transition: all 0.3s;
+    }
+
+    .log-list li.danger { border-left-color: var(--danger); color: #ff9999; background: #1a0a0a; }
+    .log-list li.safe   { border-left-color: var(--safe);   color: #99ffd0; background: #0a1a12; }
+    .log-list li.warn   { border-left-color: var(--warn);   color: #ffe599; background: #1a1500; }
+
+    .log-time {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.6rem;
+      color: var(--dim);
+      flex-shrink: 0;
+      padding-top: 1px;
+    }
+
+    /* stats grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat-box {
+      background: #0a1929;
+      border-radius: 7px;
+      padding: 10px 12px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+
+    .stat-val {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-shadow: var(--glow);
+    }
+
+    .stat-val.red  { color: var(--danger); text-shadow: var(--glow-red); }
+    .stat-val.green{ color: var(--safe);   text-shadow: var(--glow-safe); }
+
+    .stat-lbl {
+      font-size: 0.65rem;
+      color: var(--dim);
+      letter-spacing: 1px;
+      margin-top: 2px;
+    }
+
+    /* responsive tweak */
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      header { padding: 14px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛡️</div>
+      <div>
+        <h1>SENTINEL</h1>
+        <span>AI Crime Detection System</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Camera -->
+    <section class="camera-panel">
+      <div class="panel-label">▶ Live Camera Feed — CAM-01</div>
+
+      <div class="video-wrapper" id="videoWrapper">
+        <div class="corner-br"></div>
+        <div class="corner-tl-extra"></div>
+        <div class="scan-line"></div>
+        <video id="webcam" autoplay muted playsinline></video>
+        <canvas id="canvas"></canvas>
+      </div>
+
+      <div class="status-bar">
+        <div class="status-badge" id="statusBadge">
+          <div class="dot"></div>
+          <span id="statusText">INITIALIZING…</span>
+        </div>
+        <span class="fps-info" id="fpsInfo">ANALYSIS: --</span>
+        <button class="btn-toggle" id="camRetryBtn"
+                onclick="startCamera()" style="display:none; border-color:var(--danger); color:var(--danger);">
+          ⟳ RETRY CAM
+        </button>
+        <button class="btn-toggle active" id="toggleBtn" onclick="toggleAnalysis()">⏸ PAUSE</button>
+      </div>
+    </section>
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+      <!-- Latest prediction -->
+      <div class="card">
+        <div class="card-title">▸ Detection Result</div>
+        <div class="status-badge" id="resultBadge" style="font-size:1rem; margin-bottom:12px;">
+          <div class="dot"></div>
+          <span id="resultText">Awaiting feed…</span>
+        </div>
+
+        <div class="confidence-label">
+          <span>Confidence</span>
+          <span id="confVal">—</span>
+        </div>
+        <div class="confidence-bar">
+          <div class="confidence-fill" id="confBar"></div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="card">
+        <div class="card-title">▸ Session Statistics</div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="statTotal">0</div>
+            <div class="stat-lbl">FRAMES</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val red" id="statAlerts">0</div>
+            <div class="stat-lbl">ALERTS</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val green" id="statSafe">0</div>
+            <div class="stat-lbl">CLEAR</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="statRate">0%</div>
+            <div class="stat-lbl">ALERT RATE</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div class="card" style="flex:1;">
+        <div class="card-title">▸ Detection Log</div>
+        <ul class="log-list" id="logList"></ul>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    // ── Clock ──────────────────────────────────────────────────────────
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent =
+        now.toLocaleTimeString('en-GB', {hour12: false});
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ── Camera ────────────────────────────────────────────────────────
+    const video  = document.getElementById('webcam');
+    const canvas = document.getElementById('canvas');
+    const ctx    = canvas.getContext('2d');
+
+    function releaseAllCameraTracks() {
+      // Stop any tracks this page currently holds on the video element
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(track => {
+          track.stop();
+          video.srcObject.removeTrack(track);
+        });
+        video.srcObject = null;
+      }
+      // Also stop any lingering tracks from previous getUserMedia calls
+      // stored in our own stream reference
+      if (window._sentinelStream) {
+        window._sentinelStream.getTracks().forEach(t => t.stop());
+        window._sentinelStream = null;
+      }
+    }
+
+    function startCamera() {
+      releaseAllCameraTracks();
+      setStatus('REQUESTING CAMERA…', 'warn');
+      // Small delay so the OS has time to actually release the device
+      setTimeout(() => {
+        navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
+        })
+        .then(stream => {
+          window._sentinelStream = stream;
+          video.srcObject = stream;
+          document.getElementById('camRetryBtn').style.display = 'none';
+        })
+        .catch(err => {
+          const msg = err.name === 'NotAllowedError'  ? 'PERMISSION DENIED — allow camera in browser' :
+                      err.name === 'NotFoundError'    ? 'NO CAMERA FOUND' :
+                      err.name === 'NotReadableError' ? 'CAMERA IN USE BY ANOTHER APP' :
+                      'CAM ERROR: ' + err.message;
+          setStatus(msg, 'danger');
+          document.getElementById('camRetryBtn').style.display = 'inline-block';
+        });
+      }, 300);
+    }
+
+    startCamera();
+
+    // ── State ─────────────────────────────────────────────────────────
+    let running    = true;
+    let frameCount = 0;
+    let alertCount = 0;
+    let safeCount  = 0;
+    let lastFrameTime = 0;
+    let loopTimer  = null;
+
+    const INTERVAL_MS = 1500; // analyse every 1.5 s
+
+    // ── UI helpers ────────────────────────────────────────────────────
+    function setStatus(text, level) {
+      const badge = document.getElementById('statusBadge');
+      const span  = document.getElementById('statusText');
+      badge.className = 'status-badge ' + (level || '');
+      span.textContent = text;
+    }
+
+    function setResult(text, level, confidence) {
+      const badge = document.getElementById('resultBadge');
+      const span  = document.getElementById('resultText');
+      badge.className = 'status-badge ' + (level || '');
+      span.textContent = text;
+
+      const pct = confidence != null ? Math.round(confidence * 100) : null;
+      document.getElementById('confVal').textContent = pct != null ? pct + '%' : '—';
+
+      const fill = document.getElementById('confBar');
+      fill.style.width = pct != null ? pct + '%' : '0%';
+      if (level === 'danger') {
+        fill.style.background = 'linear-gradient(90deg, #7a0000, var(--danger))';
+        fill.style.boxShadow  = '0 0 10px var(--danger)';
+      } else if (level === 'safe') {
+        fill.style.background = 'linear-gradient(90deg, #004422, var(--safe))';
+        fill.style.boxShadow  = '0 0 10px var(--safe)';
+      } else {
+        fill.style.background = 'linear-gradient(90deg, var(--accent2), var(--accent))';
+        fill.style.boxShadow  = '0 0 10px var(--accent)';
+      }
+    }
+
+    function updateStats() {
+      document.getElementById('statTotal').textContent  = frameCount;
+      document.getElementById('statAlerts').textContent = alertCount;
+      document.getElementById('statSafe').textContent   = safeCount;
+      const rate = frameCount > 0 ? Math.round((alertCount / frameCount) * 100) : 0;
+      document.getElementById('statRate').textContent   = rate + '%';
+    }
+
+    function addLog(text, level) {
+      const list  = document.getElementById('logList');
+      const now   = new Date().toLocaleTimeString('en-GB', {hour12: false});
+      const li    = document.createElement('li');
+      li.className = level || '';
+      li.innerHTML = `<span class="log-time">${now}</span><span>${text}</span>`;
+      list.insertBefore(li, list.firstChild);
+      // keep last 60 entries
+      while (list.children.length > 60) list.removeChild(list.lastChild);
+    }
+
+    function flashWrapper(level) {
+      const w = document.getElementById('videoWrapper');
+      w.classList.remove('alert-danger', 'alert-safe');
+      void w.offsetWidth; // reflow to restart animation
+      if (level === 'danger') w.classList.add('alert-danger');
+      else if (level === 'safe') w.classList.add('alert-safe');
+    }
+
+    // ── Analysis loop ─────────────────────────────────────────────────
+    async function analyseFrame() {
+      if (!running) return;
+      if (video.readyState < 2) { scheduleNext(); return; }
+
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+
+      const image = canvas.toDataURL('image/jpeg', 0.8);
+
+      const now = performance.now();
+      const fps = lastFrameTime ? (1000 / (now - lastFrameTime)).toFixed(1) : '--';
+      lastFrameTime = now;
+      document.getElementById('fpsInfo').textContent = `RATE: ${fps > 0 ? fps : '--'} fps`;
+
+      frameCount++;
+      updateStats();
+      setStatus('ANALYSING…', 'warn');
+
+      try {
+        const res  = await fetch('/predict', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ image })
+        });
+        const data = await res.json();
+
+        const pred = data.prediction || 'Unknown';
+        const confidence = data.confidence != null
+          ? data.confidence
+          : (/suspicious/i.test(pred)
+              ? (data.suspicious_probability != null ? data.suspicious_probability : null)
+              : (data.normal_probability != null ? data.normal_probability : null));
+
+        const isDanger = /suspicious|crime|weapon|fight|threat|alert|danger/i.test(pred);
+        const level    = isDanger ? 'danger' : 'safe';
+
+        if (isDanger) { alertCount++; flashWrapper('danger'); }
+        else          { safeCount++;  flashWrapper('safe'); }
+
+        setStatus(isDanger ? '⚠ THREAT DETECTED' : '✔ AREA CLEAR', level);
+        setResult(pred, level, confidence);
+        addLog(pred, level);
+        updateStats();
+
+      } catch (err) {
+        setStatus('SERVER ERROR', 'warn');
+        setResult('Connection lost', 'warn', null);
+        addLog('Server error: ' + err.message, 'warn');
+      }
+
+      scheduleNext();
+    }
+
+    function scheduleNext() {
+      if (running) loopTimer = setTimeout(analyseFrame, INTERVAL_MS);
+    }
+
+    // Start once video is playing
+    video.addEventListener('loadeddata', () => {
+      setStatus('CONNECTED', 'safe');
+      scheduleNext();
+    });
+
+    // ── Toggle ────────────────────────────────────────────────────────
+    function toggleAnalysis() {
+      running = !running;
+      const btn = document.getElementById('toggleBtn');
+      if (running) {
+        btn.textContent = '⏸ PAUSE';
+        btn.classList.add('active');
+        scheduleNext();
+        setStatus('MONITORING', 'safe');
+      } else {
+        btn.textContent = '▶ RESUME';
+        btn.classList.remove('active');
+        clearTimeout(loopTimer);
+        setStatus('PAUSED', 'warn');
+      }
+    }
+  </script>
+</body>
+</html>
